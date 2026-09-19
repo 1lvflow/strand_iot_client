@@ -41,6 +41,7 @@
                     "<uses-feature android:name=\"android.hardware.camera\"/>",
                     "<uses-permission android:name=\"android.permission.WRITE_SETTINGS\"/>",
                     "<uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>",
+                    "<uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\"/>",
                     "<uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\"/>",
                     "<uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\"/>",
                     "<uses-permission android:name=\"android.permission.INTERNET\"/>",
@@ -49,7 +50,11 @@
                 "icon" : "static/logo.png"
             },
             "ios" : {
-                "dSYMs" : false
+                "dSYMs" : false,
+                "plistcmds" : [
+                    "Add :NSMicrophoneUsageDescription string 需要使用麦克风来识别语音口令，控制设备",
+                    "Add :NSCameraUsageDescription string 需要使用摄像头进行视频采集"
+                ]
             },
             "sdkConfigs" : {},
             "icons" : {

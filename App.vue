@@ -1,4 +1,75 @@
 ﻿<script>
+	// 上次预热时间戳，用于 5 分钟节流
+	let lastWarmupAt = 0
+	// 每个进程只清一次 WebView HTTP 缓存
+	let cacheCleared = false
+
+	/** 清理 WebView 的 HTTP 缓存，避免旧的 301/污染缓存导致页面请求失败（不影响 localStorage 卡片数据） */
+	function clearWebViewCache() {
+		if (cacheCleared || typeof plus === 'undefined' || !plus.android) return
+		try {
+			let native = null
+			if (typeof plus.android.currentWebview === 'function') {
+				native = plus.android.currentWebview()
+			}
+			if (!native && plus.webview && typeof plus.webview.currentWebview === 'function') {
+				const cur = plus.webview.currentWebview()
+				if (cur && typeof cur.nativeInstanceObject === 'function') {
+					native = cur.nativeInstanceObject()
+				}
+			}
+			if (!native) return
+			plus.android.invoke(native, 'clearCache', true)
+			cacheCleared = true
+			console.log('[App] WebView 缓存已清理')
+		} catch (e) {
+			console.warn('[App] 清理 WebView 缓存失败:', e && e.message)
+		}
+	}
+
+	/** 打开 1px 隐藏 WebView 预热单个地址，loaded/error 后关闭，8s 超时兜底 */
+	function warmupOne(url, id) {
+		try {
+			const wv = plus.webview.create(url, id, {
+				top: '0px',
+				left: '0px',
+				width: '1px',
+				height: '1px',
+				opacity: 0.01,
+				scalable: false
+			})
+			if (!wv) return
+			let closed = false
+			/** 关闭预热窗口，防止残留或重复关闭 */
+			const close = () => {
+				if (closed) return
+				closed = true
+				try {
+					wv.close('none')
+				} catch (e) {}
+			}
+			wv.addEventListener('loaded', () => setTimeout(close, 100), false)
+			wv.addEventListener('error', close, false)
+			wv.show()
+			setTimeout(close, 8000)
+		} catch (e) {
+			console.warn('[App] 预热请求失败:', e && e.message)
+		}
+	}
+
+	/** 用 1px 隐藏 WebView 预热接口域名的 DNS/TCP/TLS，避免冷启动后首次请求等待过久 */
+	function warmupApi() {
+		clearWebViewCache()
+		if (typeof plus === 'undefined' || !plus.webview) return
+		const now = Date.now()
+		if (now - lastWarmupAt < 5 * 60 * 1000) return
+		lastWarmupAt = now
+		// 用 /api/health（15B，会被 nginx 记录）便于确认预热是否真的发出
+		// https 对应 16x16 等页面；http:8080 对应 LightController（api.strandiot.top:8080）
+		warmupOne('https://strandiot.top/api/health', '__api_warmup_https__')
+		warmupOne('http://api.strandiot.top:8080/api/health', '__api_warmup_http__')
+	}
+
 	export default {
 		onLaunch: function() {
 			console.log('[App] onLaunch')
@@ -6,6 +77,9 @@
 		},
 		onShow: function() {
 			console.log('[App] onShow')
+			clearWebViewCache()
+			// 稍等首个页面创建后再挂隐藏预热窗口
+			setTimeout(warmupApi, 200)
 			setTimeout(() => {
 				const loaded = uni.getStorageSync('_page_loaded')
 				console.log('[App] 检查页面加载状态, _page_loaded =', loaded)

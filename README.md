@@ -24,11 +24,11 @@ strand-iot-client/
 
 ### 主页界面
 
-![主页界面](static/toppage.png)
+<img src="static/toppage.png" width="320" alt="主页界面">
 
 ### 添加卡片界面
 
-![添加卡片界面](static/setting.png)
+<img src="static/setting.png" width="320" alt="添加卡片界面">
 
 ## 核心功能
 

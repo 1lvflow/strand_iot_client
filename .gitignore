@@ -8,6 +8,7 @@ unpackage/
 .hbuilderx/
 .vscode/
 .idea/
+.openidea/
 
 # OS files
 .DS_Store

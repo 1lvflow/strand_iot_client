@@ -1,8 +1,60 @@
 ﻿<script>
+	// 调试日志开关：默认关闭，排查时改为 true
+	const DEBUG_LOG = false
+	/** 调试日志，默认不输出 */
+	function debugLog() {
+		if (DEBUG_LOG) console.log.apply(console, arguments)
+	}
 	// 上次预热时间戳，用于 5 分钟节流
 	let lastWarmupAt = 0
 	// 每个进程只清一次 WebView HTTP 缓存
 	let cacheCleared = false
+	// 保存解析出的 IP 直连地址（形如 http://47.100.139.238:8080）
+	const API_BASE_KEY = 'api_ip_base'
+	// 本次前台会话号，H5 用它判断“本次 IP 请求失败后不再替换”
+	const API_SID_KEY = 'api_session_id'
+
+	/** 异步解析 strandiot.top 的 IPv4（3s 超时），仅在 IP 变动时更新保存的直连地址 */
+	function refreshApiIp() {
+		if (typeof plus === 'undefined' || typeof uni === 'undefined') return
+		uni.request({
+			url: 'https://dns.alidns.com/resolve?name=strandiot.top&type=A',
+			method: 'GET',
+			timeout: 3000,
+			success: (res) => {
+				try {
+					let data = res && res.data
+					if (typeof data === 'string') data = JSON.parse(data)
+					const answers = data && data.Answer
+					let ip = ''
+					if (Array.isArray(answers)) {
+						for (let i = 0; i < answers.length; i++) {
+							const item = answers[i]
+							const val = item ? String(item.data || '') : ''
+							if (Number(item && item.type) === 1 && /^\d+\.\d+\.\d+\.\d+$/.test(val)) {
+								ip = val
+								break
+							}
+						}
+					}
+					debugLog('[App] 域名解析结果:', ip)
+					if (!ip) return
+					const base = 'http://' + ip + ':8080'
+					if (uni.getStorageSync(API_BASE_KEY) !== base) {
+						uni.setStorageSync(API_BASE_KEY, base)
+						debugLog('[App] 直连地址已更新:', base)
+					} else {
+						debugLog('[App] 直连地址未变:', base)
+					}
+				} catch (e) {
+					debugLog('[App] 域名解析失败:', e && e.message)
+				}
+			},
+			fail: (e) => {
+				debugLog('[App] 域名解析失败:', e && e.errMsg)
+			}
+		})
+	}
 
 	/** 清理 WebView 的 HTTP 缓存，避免旧的 301/污染缓存导致页面请求失败（不影响 localStorage 卡片数据） */
 	function clearWebViewCache() {
@@ -21,15 +73,16 @@
 			if (!native) return
 			plus.android.invoke(native, 'clearCache', true)
 			cacheCleared = true
-			console.log('[App] WebView 缓存已清理')
+			debugLog('[App] WebView 缓存已清理')
 		} catch (e) {
 			console.warn('[App] 清理 WebView 缓存失败:', e && e.message)
 		}
 	}
 
-	/** 打开 1px 隐藏 WebView 预热单个地址，loaded/error 后关闭，8s 超时兜底 */
+	/** 打开 1px 隐藏 WebView 预热单个地址，loaded/error 后关闭，3s 超时兜底 */
 	function warmupOne(url, id) {
 		try {
+			debugLog('[App] 预热请求:', url)
 			const wv = plus.webview.create(url, id, {
 				top: '0px',
 				left: '0px',
@@ -51,7 +104,7 @@
 			wv.addEventListener('loaded', () => setTimeout(close, 100), false)
 			wv.addEventListener('error', close, false)
 			wv.show()
-			setTimeout(close, 8000)
+			setTimeout(close, 3000)
 		} catch (e) {
 			console.warn('[App] 预热请求失败:', e && e.message)
 		}
@@ -64,33 +117,35 @@
 		const now = Date.now()
 		if (now - lastWarmupAt < 5 * 60 * 1000) return
 		lastWarmupAt = now
-		// 用 /api/health（15B，会被 nginx 记录）便于确认预热是否真的发出
-		// https 对应 16x16 等页面；http:8080 对应 LightController（api.strandiot.top:8080）
 		warmupOne('https://strandiot.top/api/health', '__api_warmup_https__')
-		warmupOne('http://api.strandiot.top:8080/api/health', '__api_warmup_http__')
 	}
 
 	export default {
 		onLaunch: function() {
-			console.log('[App] onLaunch')
+			debugLog('[App] onLaunch')
 			uni.removeStorageSync('_page_loaded')
 		},
 		onShow: function() {
-			console.log('[App] onShow')
+			debugLog('[App] onShow')
 			clearWebViewCache()
-			// 稍等首个页面创建后再挂隐藏预热窗口
-			setTimeout(warmupApi, 200)
+			// 每次进入前台换会话号，让 H5 端重新尝试 IP 直连
+			uni.setStorageSync(API_SID_KEY, Date.now().toString(36) + Math.random().toString(36).slice(2, 6))
+			// 稍等首个页面创建后，后台解析 IP 并挂隐藏预热窗口
+			setTimeout(() => {
+				refreshApiIp()
+				warmupApi()
+			}, 200)
 			setTimeout(() => {
 				const loaded = uni.getStorageSync('_page_loaded')
-				console.log('[App] 检查页面加载状态, _page_loaded =', loaded)
+				debugLog('[App] 检查页面加载状态, _page_loaded =', loaded)
 				if (!loaded) {
-					console.log('[App] 页面未加载成功，执行 reLaunch 强制重建')
+					debugLog('[App] 页面未加载成功，执行 reLaunch 强制重建')
 					uni.reLaunch({ url: '/pages/index/index' })
 				}
 			}, 1000)
 		},
 		onHide: function() {
-			console.log('[App] onHide')
+			debugLog('[App] onHide')
 		},
 		onError: function(err) {
 			console.error('[App] 错误:', err)

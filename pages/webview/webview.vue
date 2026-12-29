@@ -59,6 +59,22 @@ export default {
     if (options && options.url) {
       let url = decodeURIComponent(options.url)
       if (url.startsWith('http') || url.startsWith('file://')) {
+        // 把 App 解析的 IP 直连地址、会话号和卡片 ID 带到页面：
+        // 前两者供 HTML 替换接口域名，卡片 ID 供注入脚本隔离 localStorage
+        const apiBase = uni.getStorageSync('api_ip_base')
+        const sid = uni.getStorageSync('api_session_id')
+        const cardId = options.cardId ? decodeURIComponent(options.cardId) : ''
+        const params = []
+        if (apiBase && sid && url.indexOf('__apiBase=') === -1) {
+          params.push('__apiBase=' + encodeURIComponent(apiBase))
+          params.push('__sid=' + encodeURIComponent(sid))
+        }
+        if (cardId && url.indexOf('__cardId=') === -1) {
+          params.push('__cardId=' + encodeURIComponent(cardId))
+        }
+        if (params.length) {
+          url += (url.indexOf('#') === -1 ? '#' : '&') + params.join('&')
+        }
         this.webUrl = url
       }
       if (options.title) {

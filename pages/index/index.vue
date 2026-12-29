@@ -461,7 +461,8 @@ export default {
     openCard(card) {
       let url = card.htmlPath
       uni.navigateTo({
-        url: '/pages/webview/webview?url=' + encodeURIComponent(url) + '&title=' + encodeURIComponent(card.name)
+        url: '/pages/webview/webview?url=' + encodeURIComponent(url) + '&title=' + encodeURIComponent(card.name) +
+          '&cardId=' + encodeURIComponent(card.id)
       })
     },
     onLongPress(card) {
@@ -868,6 +869,7 @@ export default {
         uni.showModal({ title: '错误', content: '参数无效', showCancel: false })
         return
       }
+      fileContent = this.injectCardStorageShim(fileContent)
       console.log('createAndWriteFile called, fileName:', fileName, 'content length:', fileContent.length)
       
       dir.getFile(fileName, { create: true, exclusive: false }, (fileEntry) => {
@@ -940,6 +942,28 @@ export default {
         console.log('getFile failed:', err)
         uni.showModal({ title: '错误', content: '无法创建文件: ' + fileName + ' - ' + (err.message || ''), showCancel: false })
       })
+    },
+    /**
+     * 在页面首个 <script> 之前插入引导脚本：按 URL hash 中的 __cardId 给 localStorage 加前缀，
+     * 避免同一 WebView 下所有 file:// 页面共享同一份配置。
+     * 优先插在 <meta charset> 后（不挤占 1024 字节编码探测窗口），其次 <head> 后，
+     * 无 <head> 时插在 <html>/<!DOCTYPE> 后，避免脚本跑到 doctype 前触发怪异模式
+     */
+    injectCardStorageShim(html) {
+      const script = `<script>(function(){var m=/[#&]__cardId=([^&]*)/.exec(location.hash||"");var id=m?decodeURIComponent(m[1]):"";if(!id)return;var prefix="card:"+id+"::";var SP=window.Storage&&Storage.prototype;if(!SP)return;var g=SP.getItem,s=SP.setItem,r=SP.removeItem,k=SP.key,c=SP.clear;var p=function(self,key){return self===window.localStorage?prefix+key:key;};SP.getItem=function(key){return g.call(this,p(this,key));};SP.setItem=function(key,val){return s.call(this,p(this,key),val);};SP.removeItem=function(key){return r.call(this,p(this,key));};SP.clear=function(){if(this!==window.localStorage)return c.call(this);var del=[];for(var i=0;i<this.length;i++){var key=k.call(this,i);if(key.indexOf(prefix)===0)del.push(key);}for(var j=0;j<del.length;j++)r.call(this,del[j]);};})();<\/script>`
+      const firstScript = html.search(/<script[\s>]/i)
+      let anchor = /<meta[^>]*charset[^>]*>/i.exec(html)
+      if (!anchor || (firstScript !== -1 && anchor.index > firstScript)) {
+        anchor = /<head[^>]*>/i.exec(html)
+      }
+      if (!anchor) {
+        anchor = /<(html|!doctype)[^>]*>/i.exec(html)
+      }
+      if (!anchor) {
+        return script + html
+      }
+      const pos = anchor.index + anchor[0].length
+      return html.slice(0, pos) + script + html.slice(pos)
     },
     getUniqueFileName(dir, fileName, callback, depth = 0) {
       if (depth > 10) {

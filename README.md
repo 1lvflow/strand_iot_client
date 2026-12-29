@@ -11,8 +11,8 @@ strand-iot-client/
 │   └── webview/webview.vue    # WebView 页面：加载 HTML 控制界面
 ├── static/
 │   ├── static_htmls/          # 空目录（外部文件存储位置）
-│   ├── 首页.png               # 主页界面截图
-│   └── 设置页面.png           # 添加卡片界面截图
+│   ├── toppage.png            # 主页界面截图
+│   └── setting.png            # 添加卡片界面截图
 ├── App.vue                    # 应用根组件
 ├── main.js                    # 入口文件
 ├── pages.json                 # 页面路由配置
@@ -24,11 +24,11 @@ strand-iot-client/
 
 ### 主页界面
 
-![主页界面](static/首页.png)
+![主页界面](static/toppage.png)
 
 ### 添加卡片界面
 
-![添加卡片界面](static/设置页面.png)
+![添加卡片界面](static/setting.png)
 
 ## 核心功能
 
